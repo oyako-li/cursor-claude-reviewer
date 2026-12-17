@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isEnablePrompt, isRemovePrompt, parseReview, promptContext, sessionIdFromPrompt } = require('./cursor-claude-review.js');
+const { isEnablePrompt, isRemovePrompt, promptContext, sessionIdFromPrompt } = require('./cursor-claude-review.js');
 
 test('enables the reviewer command marker or a direct line command', () => {
   assert.equal(isEnablePrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer'), true);
@@ -30,8 +30,7 @@ test('detects a command at the start of a line and preserves the surrounding con
   assert.equal(promptContext(prompt), 'Current review context.');
 });
 
-test('accepts only structured review verdicts', () => {
-  assert.equal(parseReview({ result: '{"verdict":"pass","findings":[]}' }).verdict, 'pass');
-  assert.equal(parseReview({ result: 'LGTM' }).verdict, 'error');
-  assert.equal(parseReview({ result: '{"verdict":"needs_changes","findings":[]}' }).verdict, 'needs_changes');
+test('does not require a structured review verdict', () => {
+  // Claude's natural-language response is returned to Cursor verbatim.
+  assert.equal(typeof require('./cursor-claude-review.js').latestCursorOutput, 'function');
 });

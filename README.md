@@ -101,23 +101,16 @@ tail -n 50 ~/.cache/cursor-claude-review/review.log
 確認できます。`enable_rejected` がある場合は、同じ Claude Code セッションが別の Cursor
 会話で使用中です。
 
-レビュー結果で `critical` / `high` の対応可能な指摘がある場合だけ Cursor に
-修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
-3回の差し戻しが完了した場合は停止します。Claude Code に許可するツールは
-`Read` のみです。
+この連携はレビュー結果を要約・分類しません。Cursorの直前の生成結果をCursorの履歴から
+取り出し、その本文だけをClaude Codeへ渡します。Claude Codeの返答全文をそのまま
+`followup_message` としてCursorへ返すため、手動で「Cursorの返答をClaudeへ貼る」→
+「Claudeの返答をCursorへ貼る」操作に近い動作になります。`git diff` や変更ファイル一覧は
+Claude Codeへ渡しません。Claude Codeに許可するツールは `Read` のみです。
 
-レビューには、作業ツリーの差分本文ではなく変更ファイル一覧を渡し、Claude Code 自身が
-`Read` で現在のファイルを確認します。Cursor の直前メッセージ本文もレビューの文脈として渡します。
-
-レビューが `pass` の場合は、Cursor に
-`Claude Code review: PASS — 追加の修正はありません。` を通知します。この通知は
-追加のコード生成を開始しません。Cursor のバージョンによって `agent_message` が表示
-されない場合でも、`~/.cache/cursor-claude-review/review.log` には判定が残ります。
-
-なお、レビューは `claude -p --resume` による非対話実行です。Claude Code の既存画面へ
+なお、連携は `claude -p --resume` による非対話実行です。Claude Code の既存画面へ
 キーボード入力する仕組みではないため、右側で開いているインタラクティブ画面に応答を
-リアルタイム表示することはできません。レビュー結果は Cursor への follow-up とログに
-返します。
+リアルタイム表示することはできません。ただし、指定したClaudeセッションの履歴には
+同じセッションの続きとして記録され、返答全文はCursorへ戻ります。
 
 ## 停止条件
 
@@ -126,19 +119,14 @@ tail -n 50 ~/.cache/cursor-claude-review/review.log
 - セッションで `/add-claude-reviewer` を実行していない
 - `/add-claude-reviewer --remove` で無効化されている
 - Cursor の状態が `completed` ではない
-- 変更差分がない
-- 同じイベント、または同じ差分をすでにレビュー済み
+- Cursorの生成結果を履歴から取得できない
+- 同じイベント、または同じCursor出力をすでに送信済み
 - 同じセッションでレビューが処理中
 - Cursor のループ回数または差し戻し回数が上限に達している
-- 同じ指摘が繰り返され、コードの進展がない
-
-Claude Code を起動した後は、次の条件で停止します。
-
-- `pass` が返った
-- `blocked` / `error` が返った
-- `critical` / `high` の対応可能な指摘がない
-- 同じ指摘が2回連続した
 - 差し戻しが3回に達した
+
+Claude Codeの返答が空の場合や、Claude Codeの起動に失敗した場合もCursorへ返さず停止します。
+同じ出力を重複送信しないため、Cursorの生成結果のハッシュを状態に保存します。
 
 そのため、レビューを有効化していない通常の Cursor セッションには、Claude Code の
 起動も自動修正の差し戻しも発生しません。

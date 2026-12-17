@@ -25,12 +25,14 @@ Missing or invalid state is always treated as disabled. State is stored under
 
 - `beforeSubmitPrompt` records the opt-in command for the current conversation.
 - `stop` exits immediately with `{}` unless that conversation is enabled.
-- Enabled conversations review the current tracked diff and eligible untracked
-  text files; environment files and key material are excluded.
-- Claude Code runs with `Read` as the only allowed tool and returns structured
-  JSON (`pass`, `needs_changes`, `blocked`, or `error`).
-- A follow-up is returned only for actionable findings, and only up to three
-  times. An unchanged diff or repeated finding stops the loop.
+- The latest assistant text is read from Cursor's local transcript for that
+  conversation. Git diff and changed-file lists are not sent.
+- That text is sent to the bound Claude Code session with `--resume`, as if it
+  had been pasted into the Claude conversation.
+- Claude's full natural-language response is returned to Cursor as one
+  `followup_message`, as if it had been pasted back into Cursor.
+- A duplicate Cursor output is not sent twice, and the automatic exchange stops
+  after three follow-ups to prevent an infinite loop.
 - `--remove` leaves a disabled tombstone so queued or duplicate events cannot
   reactivate the reviewer.
 
