@@ -85,6 +85,12 @@ node ./cursor-claude-reviewer/scripts/install-global.js
 `conversation_id` ごとに管理され、`~/.cache/cursor-claude-review/` に保存されます。
 状態が存在しない、または壊れている場合は、常に無効として扱います。
 
+hook の実行結果や Claude Code の起動エラーは、次のログで確認できます。
+
+```bash
+tail -n 50 ~/.cache/cursor-claude-review/review.log
+```
+
 レビュー結果で `critical` / `high` の対応可能な指摘がある場合だけ Cursor に
 修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
 3回の差し戻しが完了した場合は停止します。Claude Code に許可するツールは

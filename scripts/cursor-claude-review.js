@@ -9,21 +9,36 @@
 
 const { createHash } = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 
 const MAX_FOLLOWUPS = 3;
 const MAX_NO_PROGRESS = 2;
+const MAX_PROMPT_CONTEXT = 20_000;
 const REVIEW_TIMEOUT_MS = Number(process.env.CCAM_REVIEW_TIMEOUT_MS || 60_000);
 const MARKER = '__CCAM_CLAUDE_REVIEWER__';
+let runtimeProjectRoot = '';
 
 function hash(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
 function projectRoot() {
-  return process.env.CCAM_REVIEW_PROJECT_ROOT || process.cwd();
+  return runtimeProjectRoot || process.env.CCAM_REVIEW_PROJECT_ROOT || process.cwd();
+}
+
+function logPath() {
+  return join(homedir(), '.cache', 'cursor-claude-review', 'review.log');
+}
+
+function logEvent(event, details = {}) {
+  try {
+    mkdirSync(dirname(logPath()), { recursive: true, mode: 0o700 });
+    appendFileSync(logPath(), `${JSON.stringify({ at: now(), event, ...details })}\n`, { mode: 0o600 });
+  } catch {
+    // Logging must never affect the Cursor hook contract.
+  }
 }
 
 function stateFile(conversationId) {
@@ -63,11 +78,11 @@ function conversationId(input) {
 }
 
 function isEnablePrompt(prompt) {
-  return typeof prompt === 'string' && prompt.includes(MARKER) && !/\/add-claude-reviewer\s+--remove\b/.test(prompt);
+  return typeof prompt === 'string' && (prompt.includes(MARKER) || /(?:^|\n)\s*\/add-claude-reviewer(?:\s|$)/.test(prompt)) && !/\/add-claude-reviewer\s+--remove\b/.test(prompt);
 }
 
 function isRemovePrompt(prompt) {
-  return typeof prompt === 'string' && prompt.includes(MARKER) && /\/add-claude-reviewer\s+--remove\b/.test(prompt);
+  return typeof prompt === 'string' && (prompt.includes(MARKER) || /(?:^|\n)\s*\/add-claude-reviewer(?:\s|$)/.test(prompt)) && /\/add-claude-reviewer\s+--remove\b/.test(prompt);
 }
 
 function sessionIdFromPrompt(prompt) {
@@ -76,7 +91,16 @@ function sessionIdFromPrompt(prompt) {
   return match ? match[1] : '';
 }
 
-function setActivation(id, enabled, requestedSessionId = '') {
+function promptContext(prompt) {
+  if (typeof prompt !== 'string') return '';
+  return prompt
+    .replace(MARKER, '')
+    .replace(/(?:^|\n)\s*\/add-claude-reviewer(?:\s+--session\s+[A-Za-z0-9_-]+|\s+--remove)?\s*/g, '\n')
+    .trim()
+    .slice(-MAX_PROMPT_CONTEXT);
+}
+
+function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') {
   if (!id) return false;
   const file = stateFile(id);
   const previous = readJson(file) || {};
@@ -89,6 +113,7 @@ function setActivation(id, enabled, requestedSessionId = '') {
     disabled_at: enabled ? null : now(),
     enabled_by: 'slash-command',
     claude_session_id: enabled ? requestedSessionId || previous.claude_session_id || null : previous.claude_session_id || null,
+    last_cursor_prompt: enabled ? latestPrompt || previous.last_cursor_prompt || '' : previous.last_cursor_prompt || '',
     followup_count: enabled ? previous.followup_count || 0 : previous.followup_count || 0,
     no_progress_count: enabled ? previous.no_progress_count || 0 : previous.no_progress_count || 0,
   });
@@ -173,22 +198,23 @@ function reviewPrompt() {
   ].join(' ');
 }
 
-function invokeClaude(diff, previousSessionId) {
+function invokeClaude(diff, previousSessionId, latestPrompt) {
   const args = ['-p', '--output-format', 'json', '--allowedTools', 'Read', '--max-turns', '5'];
   if (previousSessionId) args.push('--resume', previousSessionId);
   args.push(reviewPrompt());
-  const result = spawnSync(process.env.CLAUDE_BIN || 'claude', args, {
+  const claudeBin = process.env.CLAUDE_BIN || readJson(join(homedir(), '.cache', 'cursor-claude-review', 'config.json'))?.claude_bin || 'claude';
+  const result = spawnSync(claudeBin, args, {
     cwd: projectRoot(),
-    input: diff,
+    input: `Cursor's latest request/context:\n${latestPrompt || '(not available)'}\n\nWorking-tree diff:\n${diff}`,
     encoding: 'utf8',
     timeout: REVIEW_TIMEOUT_MS,
     maxBuffer: 10 * 1024 * 1024,
   });
-  if (result.error || result.status !== 0) return { result: '', error: result.error?.message || `exit ${result.status}` };
+  if (result.error || result.status !== 0) return { result: '', error: result.error?.message || `exit ${result.status}`, claudeBin };
   try {
     return JSON.parse(result.stdout);
   } catch {
-    return { result: '', error: 'Claude Code returned invalid JSON.' };
+    return { result: '', error: 'Claude Code returned invalid JSON.', claudeBin };
   }
 }
 
@@ -199,27 +225,48 @@ function findingFingerprint(review) {
 function handleControl(input) {
   const id = conversationId(input);
   const prompt = input.prompt || '';
-  if (isRemovePrompt(prompt)) setActivation(id, false);
-  else if (isEnablePrompt(prompt)) setActivation(id, true, sessionIdFromPrompt(prompt));
+  if (isRemovePrompt(prompt)) {
+    setActivation(id, false);
+    logEvent('disabled', { conversation_id_hash: hash(id), project_root: projectRoot() });
+  } else if (isEnablePrompt(prompt)) {
+    setActivation(id, true, sessionIdFromPrompt(prompt), promptContext(prompt));
+    logEvent('enabled', { conversation_id_hash: hash(id), project_root: projectRoot(), has_session_id: Boolean(sessionIdFromPrompt(prompt)) });
+  }
+  else {
+    const previous = readJson(stateFile(id));
+    if (previous?.enabled === true && promptContext(prompt)) {
+      setActivation(id, true, previous.claude_session_id || '', promptContext(prompt));
+      logEvent('prompt_captured', { conversation_id_hash: hash(id), project_root: projectRoot() });
+    }
+  }
   output({});
 }
 
 function handleStop(input) {
   const id = conversationId(input);
   const state = activationFor(id);
-  if (!state || input.status !== 'completed') return output({});
+  if (!state || input.status !== 'completed') {
+    logEvent('stop_skipped', { reason: !state ? 'not_enabled' : 'status_not_completed', project_root: projectRoot() });
+    return output({});
+  }
 
   let responsePayload = {};
   const acquired = withReviewLock(id, () => {
     const diff = collectDiff();
-    if (!diff) return;
+    if (!diff) {
+      logEvent('stop_skipped', { reason: 'no_diff', project_root: projectRoot() });
+      return;
+    }
     const diffHash = hash(diff);
-    if ((input.generation_id && state.last_event_id === input.generation_id) || state.last_diff_hash === diffHash) return;
-    if ((input.loop_count || 0) >= MAX_FOLLOWUPS || (state.followup_count || 0) >= MAX_FOLLOWUPS) return;
-    if ((state.no_progress_count || 0) >= MAX_NO_PROGRESS) return;
+    if ((input.generation_id && state.last_event_id === input.generation_id) || state.last_diff_hash === diffHash) return logEvent('stop_skipped', { reason: 'duplicate_diff_or_event', project_root: projectRoot() });
+    if ((input.loop_count || 0) >= MAX_FOLLOWUPS || (state.followup_count || 0) >= MAX_FOLLOWUPS) return logEvent('stop_skipped', { reason: 'followup_limit', project_root: projectRoot() });
+    if ((state.no_progress_count || 0) >= MAX_NO_PROGRESS) return logEvent('stop_skipped', { reason: 'no_progress_limit', project_root: projectRoot() });
 
-    const response = invokeClaude(diff, state.claude_session_id);
-    if (response.error) return;
+    const response = invokeClaude(diff, state.claude_session_id, state.last_cursor_prompt);
+    if (response.error) {
+      logEvent('claude_failed', { error: response.error, claude_bin: response.claudeBin, project_root: projectRoot() });
+      return;
+    }
     const review = parseReview(response);
     const next = {
       ...state,
@@ -231,6 +278,7 @@ function handleStop(input) {
     };
 
     const findings = (review.findings || []).filter((finding) => ['critical', 'high'].includes(finding.severity));
+    logEvent('review_completed', { verdict: review.verdict, findings: findings.length, claude_session_id: next.claude_session_id, project_root: projectRoot() });
     if (review.verdict !== 'needs_changes' || !findings.length) {
       writeJsonAtomic(stateFile(id), next);
       return;
@@ -251,12 +299,13 @@ function handleStop(input) {
   output(acquired ? responsePayload : {});
 }
 
-module.exports = { collectDiff, findingFingerprint, isEnablePrompt, isRemovePrompt, parseReview, sessionIdFromPrompt };
+module.exports = { collectDiff, findingFingerprint, isEnablePrompt, isRemovePrompt, parseReview, promptContext, sessionIdFromPrompt };
 
 if (require.main === module) {
   try {
     const mode = process.argv[process.argv.indexOf('--mode') + 1];
     const input = inputFromStdin();
+    if (Array.isArray(input.workspace_roots) && input.workspace_roots[0]) runtimeProjectRoot = resolve(input.workspace_roots[0]);
     if (mode === 'control' && input.hook_event_name === 'beforeSubmitPrompt') handleControl(input);
     else if (mode === 'stop' && input.hook_event_name === 'stop') handleStop(input);
     else output({});

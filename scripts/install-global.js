@@ -5,6 +5,7 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+const { execFileSync } = require('node:child_process');
 const { mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
@@ -15,6 +16,7 @@ const scriptPath = join(repositoryRoot, 'scripts', 'cursor-claude-review.js');
 const commandSource = join(repositoryRoot, '.cursor', 'commands', 'add-claude-reviewer.md');
 const hooksFile = join(cursorHome, 'hooks.json');
 const commandFile = join(cursorHome, 'commands', 'add-claude-reviewer.md');
+const configFile = join(homedir(), '.cache', 'cursor-claude-review', 'config.json');
 
 function readHooks() {
   try {
@@ -38,6 +40,15 @@ function writeJson(file, value) {
   renameSync(temporary, file);
 }
 
+function findClaude() {
+  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
+  try {
+    return execFileSync('sh', ['-lc', 'command -v claude'], { encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+}
+
 const config = readHooks();
 config.version ||= 1;
 config.hooks ||= {};
@@ -46,4 +57,6 @@ addHook(config.hooks, 'stop', `node ${scriptPath} --mode stop`);
 mkdirSync(join(cursorHome, 'commands'), { recursive: true, mode: 0o700 });
 writeFileSync(commandFile, readFileSync(commandSource), { mode: 0o600 });
 writeJson(hooksFile, config);
+const claudeBin = findClaude();
+if (claudeBin) writeJson(configFile, { claude_bin: claudeBin, updated_at: new Date().toISOString() });
 process.stdout.write(`Installed Cursor Claude Reviewer in ${cursorHome}\n`);
