@@ -71,14 +71,6 @@ entries to its existing `hooks` object instead:
 }
 ```
 
-Copy the command definition as well:
-
-```bash
-mkdir -p /path/to/your-project/.cursor/commands
-cp .cursor/commands/add-claude-reviewer.md \
-  /path/to/your-project/.cursor/commands/
-```
-
 Restart or reload Cursor after changing hook configuration.
 
 ## Use
