@@ -16,7 +16,7 @@ Cursor でレビューしたいプロジェクトのルートで、以下をそ�
 ユーザー共通の `~/.cursor` に設定されるため、パスを書き換える必要はありません。
 
 ```bash
-git clone https://github.com/oyako-li/cursor-claude-reviewer.git
+git clone https://github.com/oyako-li/cursor-claude-reviewer.git ./cursor-claude-reviewer
 cd ./cursor-claude-reviewer
 node scripts/install-global.js
 ```
@@ -31,11 +31,12 @@ clone したスクリプトを絶対パスで参照するため、どのプロ�
 すでにインストール済みの場合は、clone し直さず次を実行します。
 
 ```bash
-git -C ~/.cursor-claude-reviewer pull --ff-only
-node ~/.cursor-claude-reviewer/scripts/install-global.js
+git -C ./cursor-claude-reviewer pull --ff-only
+node ./cursor-claude-reviewer/scripts/install-global.js
 ```
 
 `install-global.js` は既存の hook を重複登録せず、更新後のスクリプトパスを再適用します。
+リポジトリ本体は現在のディレクトリ配下に置かれ、`~/.cursor` は Cursor の設定保存先としてだけ使われます。
 
 プロジェクト単位で設定したい場合は、このリポジトリのファイルを対象プロジェクトの
 `.cursor/` にコピーし、hook を次のように設定します。
@@ -59,7 +60,8 @@ node ~/.cursor-claude-reviewer/scripts/install-global.js
 
 ## 使い方
 
-レビューしたい Cursor の会話で、次を実行します。
+レビューしたい Cursor の会話で、次を実行します。コマンドは単独のメッセージとして
+送るか、メッセージ内の行頭に書いてください。
 
 ```text
 /add-claude-reviewer
@@ -87,6 +89,8 @@ node ~/.cursor-claude-reviewer/scripts/install-global.js
 修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
 3回の差し戻しが完了した場合は停止します。Claude Code に許可するツールは
 `Read` のみです。
+
+レビューには、作業ツリーの差分に加えて、Cursor の直前メッセージ本文も渡します。
 
 ## 停止条件
 
