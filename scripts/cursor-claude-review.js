@@ -147,8 +147,8 @@ function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') 
     followup_count: enabled && claudeSessionId === previous.claude_session_id ? previous.followup_count || 0 : 0,
     no_progress_count: enabled && claudeSessionId === previous.claude_session_id ? previous.no_progress_count || 0 : 0,
     last_event_id: enabled && claudeSessionId === previous.claude_session_id ? previous.last_event_id || null : null,
-    last_diff_hash: enabled && claudeSessionId === previous.claude_session_id ? previous.last_diff_hash || null : null,
-    last_finding_fingerprint: enabled && claudeSessionId === previous.claude_session_id ? previous.last_finding_fingerprint || null : null,
+    last_cursor_output_hash: enabled && claudeSessionId === previous.claude_session_id ? previous.last_cursor_output_hash || null : null,
+    last_review_at: enabled && claudeSessionId === previous.claude_session_id ? previous.last_review_at || null : null,
   });
   return { ok: true };
 }
