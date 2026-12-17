@@ -17,13 +17,9 @@ It installs the integration for your user account, so no path editing is
 required:
 
 ```bash
-REVIEWER_DIR="$HOME/.cursor-claude-reviewer"
-if [ -d "$REVIEWER_DIR/.git" ]; then
-  git -C "$REVIEWER_DIR" pull --ff-only
-else
-  git clone https://github.com/oyako-li/cursor-claude-reviewer.git "$REVIEWER_DIR"
-fi
-node "$REVIEWER_DIR/scripts/install-global.js"
+git clone https://github.com/oyako-li/cursor-claude-reviewer.git
+cd ./cursor-claude-reviewer
+node scripts/install-global.js
 ```
 
 The installer writes the slash command to `~/.cursor/commands/` and merges the
