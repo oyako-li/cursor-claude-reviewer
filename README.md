@@ -91,6 +91,9 @@ hook の実行結果や Claude Code の起動エラーは、次のログで確�
 tail -n 50 ~/.cache/cursor-claude-review/review.log
 ```
 
+`hook_received` が `mode: "stop"` として記録されていれば stop hook は発火しています。
+`claude_failed` が記録されている場合は、その行の `error` と `claude_bin` を確認してください。
+
 レビュー結果で `critical` / `high` の対応可能な指摘がある場合だけ Cursor に
 修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
 3回の差し戻しが完了した場合は停止します。Claude Code に許可するツールは

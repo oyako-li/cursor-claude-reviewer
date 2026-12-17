@@ -306,8 +306,14 @@ if (require.main === module) {
     const mode = process.argv[process.argv.indexOf('--mode') + 1];
     const input = inputFromStdin();
     if (Array.isArray(input.workspace_roots) && input.workspace_roots[0]) runtimeProjectRoot = resolve(input.workspace_roots[0]);
-    if (mode === 'control' && input.hook_event_name === 'beforeSubmitPrompt') handleControl(input);
-    else if (mode === 'stop' && input.hook_event_name === 'stop') handleStop(input);
+    logEvent('hook_received', {
+      hook_event_name: input.hook_event_name || null,
+      status: input.status || null,
+      mode,
+      project_root: projectRoot(),
+    });
+    if (mode === 'control') handleControl(input);
+    else if (mode === 'stop') handleStop(input);
     else output({});
   } catch (error) {
     process.stderr.write(`cursor-claude-review: ${error.message}\n`);
