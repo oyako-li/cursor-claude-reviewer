@@ -145,8 +145,11 @@ function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') 
     enabled_by: 'slash-command',
     claude_session_id: enabled ? claudeSessionId || null : previous.claude_session_id || null,
     last_cursor_prompt: enabled ? latestPrompt || previous.last_cursor_prompt || '' : previous.last_cursor_prompt || '',
-    followup_count: enabled ? previous.followup_count || 0 : previous.followup_count || 0,
-    no_progress_count: enabled ? previous.no_progress_count || 0 : previous.no_progress_count || 0,
+    followup_count: enabled && claudeSessionId === previous.claude_session_id ? previous.followup_count || 0 : 0,
+    no_progress_count: enabled && claudeSessionId === previous.claude_session_id ? previous.no_progress_count || 0 : 0,
+    last_event_id: enabled && claudeSessionId === previous.claude_session_id ? previous.last_event_id || null : null,
+    last_diff_hash: enabled && claudeSessionId === previous.claude_session_id ? previous.last_diff_hash || null : null,
+    last_finding_fingerprint: enabled && claudeSessionId === previous.claude_session_id ? previous.last_finding_fingerprint || null : null,
   });
   return { ok: true };
 }
@@ -154,6 +157,7 @@ function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') 
 function activationFor(id) {
   if (!id) return null;
   const state = readJson(stateFile(id));
+  if (state?.cursor_conversation_id && state.cursor_conversation_id !== id) return null;
   return state?.enabled === true ? state : null;
 }
 
@@ -279,6 +283,8 @@ function handleControl(input) {
     if (result.ok) {
       logEvent('enabled', { ...conversationDetails(id), project_root: projectRoot(), has_session_id: Boolean(requestedSessionId) });
     } else {
+      // Do not leave a stale enabled state behind after a rejected rebind.
+      setActivation(id, false);
       logEvent('enable_rejected', {
         ...conversationDetails(id),
         reason: result.reason,
