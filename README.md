@@ -12,24 +12,27 @@ to one resumable Claude Code session.
 
 ## Install
 
-Clone this repository, then copy the integration files into the project that
-Cursor opens. Replace `/path/to/your-project` with the project you want to
-review:
+Run the following from the root of the project you want Cursor to review.
+It installs the integration for your user account, so no path editing is
+required:
 
 ```bash
-git clone https://github.com/oyako-li/cursor-claude-reviewer.git
-mkdir -p /path/to/your-project/.cursor/commands \
-  /path/to/your-project/scripts
-cp cursor-claude-reviewer/scripts/cursor-claude-review.js \
-  /path/to/your-project/scripts/
-cp cursor-claude-reviewer/.cursor/commands/add-claude-reviewer.md \
-  /path/to/your-project/.cursor/commands/
-cp cursor-claude-reviewer/.cursor/hooks.json \
-  /path/to/your-project/.cursor/hooks.json
+REVIEWER_DIR="$HOME/.cursor-claude-reviewer"
+if [ -d "$REVIEWER_DIR/.git" ]; then
+  git -C "$REVIEWER_DIR" pull --ff-only
+else
+  git clone https://github.com/oyako-li/cursor-claude-reviewer.git "$REVIEWER_DIR"
+fi
+node "$REVIEWER_DIR/scripts/install-global.js"
 ```
 
-If the destination already has `.cursor/hooks.json`, do not overwrite it.
-Merge these two entries into its existing `hooks` object instead:
+The installer writes the slash command to `~/.cursor/commands/` and merges the
+review hooks into `~/.cursor/hooks.json` without overwriting unrelated hooks.
+The hook uses an absolute path to the cloned script, so it works in every
+project. Restart or reload Cursor after installation.
+
+If you prefer project-local configuration, copy the files from this repository
+into the project's `.cursor/` directory and keep the relative commands below:
 
 ```json
 {
