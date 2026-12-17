@@ -251,7 +251,14 @@ function invokeClaude(cursorOutput, previousSessionId) {
     timeout: REVIEW_TIMEOUT_MS,
     maxBuffer: 10 * 1024 * 1024,
   });
-  if (result.error || result.status !== 0) return { result: '', error: result.error?.message || `exit ${result.status}`, claudeBin };
+  if (result.error || result.status !== 0) {
+    return {
+      result: '',
+      error: result.error?.message || `exit ${result.status}`,
+      stderr: String(result.stderr || '').trim().slice(-4_000),
+      claudeBin,
+    };
+  }
   try {
     return JSON.parse(result.stdout);
   } catch {
@@ -316,7 +323,14 @@ function handleStop(input) {
 
     const response = invokeClaude(cursorOutput, state.claude_session_id);
     if (response.error) {
-      logEvent('claude_failed', { ...conversationDetails(id), error: response.error, claude_bin: response.claudeBin, project_root: projectRoot() });
+      logEvent('claude_failed', {
+        ...conversationDetails(id),
+        error: response.error,
+        stderr: response.stderr || null,
+        claude_bin: response.claudeBin,
+        project_root: projectRoot(),
+      });
+      responsePayload = { agent_message: `Claude Code Reviewer: 起動失敗 (${response.error})` };
       return;
     }
     const next = {
