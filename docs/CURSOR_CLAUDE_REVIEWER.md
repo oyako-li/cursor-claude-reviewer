@@ -29,6 +29,8 @@ Missing or invalid state is always treated as disabled. State is stored under
   conversation. Git diff and changed-file lists are not sent.
 - That text is sent to the bound Claude Code session with `--resume`, as if it
   had been pasted into the Claude conversation.
+- Claude may inspect files with `Read`, `Glob`, and `Grep`, and may run common
+  project test commands. Other shell commands and file mutations are denied.
 - Claude's full natural-language response is returned to Cursor as one
   `followup_message`, as if it had been pasted back into Cursor.
 - A duplicate Cursor output is not sent twice, and the automatic exchange stops

@@ -105,7 +105,8 @@ tail -n 50 ~/.cache/cursor-claude-review/review.log
 取り出し、その本文だけをClaude Codeへ渡します。Claude Codeの返答全文をそのまま
 `followup_message` としてCursorへ返すため、手動で「Cursorの返答をClaudeへ貼る」→
 「Claudeの返答をCursorへ貼る」操作に近い動作になります。`git diff` や変更ファイル一覧は
-Claude Codeへ渡しません。Claude Codeに許可するツールは `Read` のみです。
+Claude Codeへ渡しません。Claude Codeには `Read`、`Glob`、`Grep` と、一般的なテスト実行
+コマンドだけを許可します。テスト以外のBash、ファイル編集、削除は許可しません。
 
 なお、連携は `claude -p --resume` による非対話実行です。Claude Code の既存画面へ
 キーボード入力する仕組みではないため、右側で開いているインタラクティブ画面に応答を

@@ -219,13 +219,20 @@ function reviewPrompt() {
   return [
     '以下はCursorが直前に生成した返答を、そのまま手動で貼り付けたものです。',
     'この内容を受けて、いつものClaude Codeの会話として返答してください。',
-    '対象ファイルを確認するときは Glob、Grep、Read を使ってください。Bash は使わないでください。',
+    '対象ファイルを確認するときは Glob、Grep、Read を使ってください。',
+    '変更内容に関係するテストがある場合は、用意されているテストコマンドを実行してください。テスト以外のBash、ファイル編集、削除はしないでください。',
     'Cursorに戻す返答だけを出力し、レビュー用のJSON、メタ説明、定型の前置きは付けないでください。',
   ].join(' ');
 }
 
 function invokeClaude(cursorOutput, previousSessionId) {
-  const args = ['-p', '--output-format', 'json', '--allowedTools', 'Read,Glob,Grep', '--permission-prompts', 'none', '--max-turns', '5'];
+  const allowedTools = [
+    'Read', 'Glob', 'Grep',
+    'Bash(npm test *)', 'Bash(npm run test *)', 'Bash(node --test *)',
+    'Bash(pytest *)', 'Bash(python -m pytest *)', 'Bash(go test *)',
+    'Bash(cargo test *)', 'Bash(make test *)',
+  ].join(',');
+  const args = ['-p', '--output-format', 'json', '--allowedTools', allowedTools, '--permission-prompts', 'none', '--max-turns', '5'];
   if (previousSessionId) args.push('--resume', previousSessionId);
   args.push(reviewPrompt());
   const claudeBin = process.env.CLAUDE_BIN || readJson(join(homedir(), '.cache', 'cursor-claude-review', 'config.json'))?.claude_bin || 'claude';
