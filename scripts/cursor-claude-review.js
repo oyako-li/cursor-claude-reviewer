@@ -12,7 +12,7 @@ const { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rename
 const { homedir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 
-const MAX_FOLLOWUPS = 3;
+const MAX_FOLLOWUPS = 20;
 const MAX_NO_PROGRESS = 2;
 const MAX_PROMPT_CONTEXT = 20_000;
 const REVIEW_TIMEOUT_MS = Number(process.env.CCAM_REVIEW_TIMEOUT_MS || 60_000);
@@ -313,7 +313,10 @@ function handleStop(input) {
     next.followup_count = (state.followup_count || 0) + 1;
     writeJsonAtomic(stateFile(id), next);
     logEvent('review_completed', { ...conversationDetails(id), claude_session_id: next.claude_session_id, cursor_output_chars: cursorOutput.length, claude_response_chars: (response.result || '').length, project_root: projectRoot() });
-    responsePayload = { followup_message: String(response.result || '').slice(0, 20_000) };
+    responsePayload = {
+      agent_message: `Claude Code Reviewer: 実行済み (${next.followup_count}/${MAX_FOLLOWUPS})`,
+      followup_message: String(response.result || '').slice(0, 20_000),
+    };
   });
   output(acquired ? responsePayload : {});
 }
