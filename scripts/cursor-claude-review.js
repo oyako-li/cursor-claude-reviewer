@@ -219,12 +219,13 @@ function reviewPrompt() {
   return [
     '以下はCursorが直前に生成した返答を、そのまま手動で貼り付けたものです。',
     'この内容を受けて、いつものClaude Codeの会話として返答してください。',
+    '対象ファイルを確認するときは Glob、Grep、Read を使ってください。Bash は使わないでください。',
     'Cursorに戻す返答だけを出力し、レビュー用のJSON、メタ説明、定型の前置きは付けないでください。',
   ].join(' ');
 }
 
 function invokeClaude(cursorOutput, previousSessionId) {
-  const args = ['-p', '--output-format', 'json', '--allowedTools', 'Read', '--max-turns', '5'];
+  const args = ['-p', '--output-format', 'json', '--allowedTools', 'Read,Glob,Grep', '--permission-prompts', 'none', '--max-turns', '5'];
   if (previousSessionId) args.push('--resume', previousSessionId);
   args.push(reviewPrompt());
   const claudeBin = process.env.CLAUDE_BIN || readJson(join(homedir(), '.cache', 'cursor-claude-review', 'config.json'))?.claude_bin || 'claude';
