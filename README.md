@@ -26,6 +26,17 @@ node scripts/install-global.js
 clone したスクリプトを絶対パスで参照するため、どのプロジェクトでも利用できます。
 インストール後、Cursor を再起動するかウィンドウを再読み込みしてください。
 
+### 更新
+
+すでにインストール済みの場合は、clone し直さず次を実行します。
+
+```bash
+git -C ~/.cursor-claude-reviewer pull --ff-only
+node ~/.cursor-claude-reviewer/scripts/install-global.js
+```
+
+`install-global.js` は既存の hook を重複登録せず、更新後のスクリプトパスを再適用します。
+
 プロジェクト単位で設定したい場合は、このリポジトリのファイルを対象プロジェクトの
 `.cursor/` にコピーし、hook を次のように設定します。
 
@@ -76,6 +87,30 @@ clone したスクリプトを絶対パスで参照するため、どのプロ�
 修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
 3回の差し戻しが完了した場合は停止します。Claude Code に許可するツールは
 `Read` のみです。
+
+## 停止条件
+
+次の場合、hook は Claude Code を起動せず `{}` を返して終了します。
+
+- セッションで `/add-claude-reviewer` を実行していない
+- `/add-claude-reviewer --remove` で無効化されている
+- Cursor の状態が `completed` ではない
+- 変更差分がない
+- 同じイベント、または同じ差分をすでにレビュー済み
+- 同じセッションでレビューが処理中
+- Cursor のループ回数または差し戻し回数が上限に達している
+- 同じ指摘が繰り返され、コードの進展がない
+
+Claude Code を起動した後は、次の条件で停止します。
+
+- `pass` が返った
+- `blocked` / `error` が返った
+- `critical` / `high` の対応可能な指摘がない
+- 同じ指摘が2回連続した
+- 差し戻しが3回に達した
+
+そのため、レビューを有効化していない通常の Cursor セッションには、Claude Code の
+起動も自動修正の差し戻しも発生しません。
 
 ## テスト
 
