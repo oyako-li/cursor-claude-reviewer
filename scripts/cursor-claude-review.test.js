@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isEnablePrompt, isRemovePrompt, parseReview } = require('./cursor-claude-review.js');
+const { isEnablePrompt, isRemovePrompt, parseReview, sessionIdFromPrompt } = require('./cursor-claude-review.js');
 
 test('enables only the exact reviewer command marker', () => {
   assert.equal(isEnablePrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer'), true);
@@ -17,6 +17,11 @@ test('enables only the exact reviewer command marker', () => {
 test('recognizes remove without enabling the session', () => {
   assert.equal(isRemovePrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer --remove'), true);
   assert.equal(isRemovePrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer'), false);
+});
+
+test('extracts an existing Claude Code session id', () => {
+  assert.equal(sessionIdFromPrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer --session abc-123_X'), 'abc-123_X');
+  assert.equal(sessionIdFromPrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer'), '');
 });
 
 test('accepts only structured review verdicts', () => {

@@ -60,6 +60,14 @@ clone したスクリプトを絶対パスで参照するため、どのプロ�
 /add-claude-reviewer --remove
 ```
 
+既存の Claude Code セッションへレビューを送る場合は、セッション ID を指定します。
+この場合、レビュー用の新しい Claude Code セッションは作成せず、指定したセッションを
+`--resume` で再利用します。
+
+```text
+/add-claude-reviewer --session <claude-session-id>
+```
+
 レビュー機能はデフォルトで無効です。状態はプロジェクトルートと Cursor の
 `conversation_id` ごとに管理され、`~/.cache/cursor-claude-review/` に保存されます。
 状態が存在しない、または壊れている場合は、常に無効として扱います。

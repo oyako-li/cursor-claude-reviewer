@@ -9,6 +9,8 @@ __CCAM_CLAUDE_REVIEWER__
 Use the argument exactly as provided:
 
 - `/add-claude-reviewer` enables the reviewer for this conversation.
+- `/add-claude-reviewer --session <session_id>` enables the reviewer and reuses
+  the specified existing Claude Code session.
 - `/add-claude-reviewer --remove` disables it for this conversation.
 
 Do not modify project files. Reply briefly with the resulting state.

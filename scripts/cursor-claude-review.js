@@ -70,7 +70,13 @@ function isRemovePrompt(prompt) {
   return typeof prompt === 'string' && prompt.includes(MARKER) && /\/add-claude-reviewer\s+--remove\b/.test(prompt);
 }
 
-function setActivation(id, enabled) {
+function sessionIdFromPrompt(prompt) {
+  if (typeof prompt !== 'string') return '';
+  const match = prompt.match(/\/add-claude-reviewer\s+--session\s+([A-Za-z0-9_-]+)/);
+  return match ? match[1] : '';
+}
+
+function setActivation(id, enabled, requestedSessionId = '') {
   if (!id) return false;
   const file = stateFile(id);
   const previous = readJson(file) || {};
@@ -82,6 +88,7 @@ function setActivation(id, enabled) {
     enabled_at: enabled ? previous.enabled_at || now() : previous.enabled_at || null,
     disabled_at: enabled ? null : now(),
     enabled_by: 'slash-command',
+    claude_session_id: enabled ? requestedSessionId || previous.claude_session_id || null : previous.claude_session_id || null,
     followup_count: enabled ? previous.followup_count || 0 : previous.followup_count || 0,
     no_progress_count: enabled ? previous.no_progress_count || 0 : previous.no_progress_count || 0,
   });
@@ -193,7 +200,7 @@ function handleControl(input) {
   const id = conversationId(input);
   const prompt = input.prompt || '';
   if (isRemovePrompt(prompt)) setActivation(id, false);
-  else if (isEnablePrompt(prompt)) setActivation(id, true);
+  else if (isEnablePrompt(prompt)) setActivation(id, true, sessionIdFromPrompt(prompt));
   output({});
 }
 
@@ -244,7 +251,7 @@ function handleStop(input) {
   output(acquired ? responsePayload : {});
 }
 
-module.exports = { collectDiff, findingFingerprint, isEnablePrompt, isRemovePrompt, parseReview };
+module.exports = { collectDiff, findingFingerprint, isEnablePrompt, isRemovePrompt, parseReview, sessionIdFromPrompt };
 
 if (require.main === module) {
   try {
