@@ -102,6 +102,11 @@ tail -n 50 ~/.cache/cursor-claude-review/review.log
 レビューには、作業ツリーの差分本文ではなく変更ファイル一覧を渡し、Claude Code 自身が
 `Read` で現在のファイルを確認します。Cursor の直前メッセージ本文もレビューの文脈として渡します。
 
+レビューが `pass` の場合は、Cursor に
+`Claude Code review: PASS — 追加の修正はありません。` を通知します。この通知は
+追加のコード生成を開始しません。Cursor のバージョンによって `agent_message` が表示
+されない場合でも、`~/.cache/cursor-claude-review/review.log` には判定が残ります。
+
 なお、レビューは `claude -p --resume` による非対話実行です。Claude Code の既存画面へ
 キーボード入力する仕組みではないため、右側で開いているインタラクティブ画面に応答を
 リアルタイム表示することはできません。レビュー結果は Cursor への follow-up とログに

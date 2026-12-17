@@ -295,6 +295,9 @@ function handleStop(input) {
     logEvent('review_completed', { verdict: review.verdict, findings: findings.length, claude_session_id: next.claude_session_id, project_root: projectRoot() });
     if (review.verdict !== 'needs_changes' || !findings.length) {
       writeJsonAtomic(stateFile(id), next);
+      if (review.verdict === 'pass') {
+        responsePayload = { agent_message: 'Claude Code review: PASS — 追加の修正はありません。' };
+      }
       return;
     }
 
