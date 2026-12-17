@@ -12,17 +12,50 @@ to one resumable Claude Code session.
 
 ## Install
 
-Clone this repository, then copy its Cursor integration files into the project
-you want to review:
+Install this integration into the project that Cursor opens. Cloning this
+repository alone is not enough: the hook files must live inside that project.
+
+### 1. Clone the reviewer
+
+Run this once in a tools directory:
 
 ```bash
-cp -R .cursor /path/to/your-project/
-cp scripts/cursor-claude-review.js /path/to/your-project/scripts/
+mkdir -p ~/tools
+git clone https://github.com/oyako-li/cursor-claude-reviewer.git \
+  ~/tools/cursor-claude-reviewer
 ```
 
-If the destination already has `.cursor/hooks.json`, merge the two hook entries
-instead of overwriting the existing file. Keep the command path relative to the
-destination project root:
+### 2. Set the target project
+
+Replace the path below with the project you want Cursor to review:
+
+```bash
+export TARGET_PROJECT="/absolute/path/to/your-project"
+cd "$TARGET_PROJECT"
+mkdir -p .cursor/commands scripts
+```
+
+Copy the reviewer script and slash command:
+
+```bash
+cp ~/tools/cursor-claude-reviewer/scripts/cursor-claude-review.js \
+  "$TARGET_PROJECT/scripts/"
+cp ~/tools/cursor-claude-reviewer/.cursor/commands/add-claude-reviewer.md \
+  "$TARGET_PROJECT/.cursor/commands/"
+```
+
+### 3. Configure the hooks
+
+If the target project does not already have `.cursor/hooks.json`, copy the
+provided file:
+
+```bash
+cp ~/tools/cursor-claude-reviewer/.cursor/hooks.json \
+  "$TARGET_PROJECT/.cursor/hooks.json"
+```
+
+If `.cursor/hooks.json` already exists, do not overwrite it. Add these two
+entries to its existing `hooks` object instead:
 
 ```json
 {
