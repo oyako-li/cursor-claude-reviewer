@@ -6,12 +6,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isEnablePrompt, isRemovePrompt, parseReview, sessionIdFromPrompt } = require('./cursor-claude-review.js');
+const { isEnablePrompt, isRemovePrompt, parseReview, promptContext, sessionIdFromPrompt } = require('./cursor-claude-review.js');
 
-test('enables only the exact reviewer command marker', () => {
+test('enables the reviewer command marker or a direct line command', () => {
   assert.equal(isEnablePrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer'), true);
   assert.equal(isEnablePrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer --remove'), false);
-  assert.equal(isEnablePrompt('/add-claude-reviewer'), false);
+  assert.equal(isEnablePrompt('/add-claude-reviewer'), true);
 });
 
 test('recognizes remove without enabling the session', () => {
@@ -22,6 +22,12 @@ test('recognizes remove without enabling the session', () => {
 test('extracts an existing Claude Code session id', () => {
   assert.equal(sessionIdFromPrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer --session abc-123_X'), 'abc-123_X');
   assert.equal(sessionIdFromPrompt('__CCAM_CLAUDE_REVIEWER__ /add-claude-reviewer'), '');
+});
+
+test('detects a command at the start of a line and preserves the surrounding context', () => {
+  const prompt = 'Current review context.\n/add-claude-reviewer --session abc-123_X';
+  assert.equal(isEnablePrompt(prompt), true);
+  assert.equal(promptContext(prompt), 'Current review context.');
 });
 
 test('accepts only structured review verdicts', () => {
