@@ -323,9 +323,10 @@ function handleStop(input) {
     next.followup_count = (state.followup_count || 0) + 1;
     writeJsonAtomic(stateFile(id), next);
     logEvent('review_completed', { ...conversationDetails(id), claude_session_id: next.claude_session_id, cursor_output_chars: cursorOutput.length, claude_response_chars: (response.result || '').length, project_root: projectRoot() });
+    const relayStatus = `Claude Code Reviewer: 実行済み (${next.followup_count}/${MAX_FOLLOWUPS})`;
     responsePayload = {
-      agent_message: `Claude Code Reviewer: 実行済み (${next.followup_count}/${MAX_FOLLOWUPS})`,
-      followup_message: String(response.result || '').slice(0, 20_000),
+      agent_message: relayStatus,
+      followup_message: `${relayStatus}\n\n${String(response.result || '').slice(0, 20_000)}`,
     };
   });
   output(acquired ? responsePayload : {});
