@@ -12,49 +12,24 @@ to one resumable Claude Code session.
 
 ## Install
 
-Install this integration into the project that Cursor opens. Cloning this
-repository alone is not enough: the hook files must live inside that project.
-
-### 1. Clone the reviewer
-
-Run this once from the directory where you keep your projects:
+Clone this repository, then copy the integration files into the project that
+Cursor opens. Replace `/path/to/your-project` with the project you want to
+review:
 
 ```bash
-git clone https://github.com/oyako-li/cursor-claude-reviewer.git \
-  ./cursor-claude-reviewer
+git clone https://github.com/oyako-li/cursor-claude-reviewer.git
+mkdir -p /path/to/your-project/.cursor/commands \
+  /path/to/your-project/scripts
+cp cursor-claude-reviewer/scripts/cursor-claude-review.js \
+  /path/to/your-project/scripts/
+cp cursor-claude-reviewer/.cursor/commands/add-claude-reviewer.md \
+  /path/to/your-project/.cursor/commands/
+cp cursor-claude-reviewer/.cursor/hooks.json \
+  /path/to/your-project/.cursor/hooks.json
 ```
 
-### 2. Set the target project
-
-Replace the path below with the project you want Cursor to review:
-
-```bash
-export TARGET_PROJECT="/absolute/path/to/your-project"
-cd "$TARGET_PROJECT"
-mkdir -p .cursor/commands scripts
-```
-
-Copy the reviewer script and slash command:
-
-```bash
-cp ./cursor-claude-reviewer/scripts/cursor-claude-review.js \
-  "$TARGET_PROJECT/scripts/"
-cp ./cursor-claude-reviewer/.cursor/commands/add-claude-reviewer.md \
-  "$TARGET_PROJECT/.cursor/commands/"
-```
-
-### 3. Configure the hooks
-
-If the target project does not already have `.cursor/hooks.json`, copy the
-provided file:
-
-```bash
-cp ./cursor-claude-reviewer/.cursor/hooks.json \
-  "$TARGET_PROJECT/.cursor/hooks.json"
-```
-
-If `.cursor/hooks.json` already exists, do not overwrite it. Add these two
-entries to its existing `hooks` object instead:
+If the destination already has `.cursor/hooks.json`, do not overwrite it.
+Merge these two entries into its existing `hooks` object instead:
 
 ```json
 {
