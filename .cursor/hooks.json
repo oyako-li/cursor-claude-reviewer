@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [
+      {
+        "command": "node scripts/cursor-claude-review.js --mode control"
+      }
+    ],
+    "stop": [
+      {
+        "command": "node scripts/cursor-claude-review.js --mode stop"
+      }
+    ]
+  }
+}

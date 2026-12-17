@@ -1,0 +1,12 @@
+{
+  "name": "cursor-claude-reviewer",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Opt-in Cursor stop hook that reviews changes with a resumable Claude Code session.",
+  "scripts": {
+    "test": "node --test scripts/cursor-claude-review.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
