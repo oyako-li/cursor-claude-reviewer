@@ -17,12 +17,11 @@ repository alone is not enough: the hook files must live inside that project.
 
 ### 1. Clone the reviewer
 
-Run this once in a tools directory:
+Run this once from the directory where you keep your projects:
 
 ```bash
-mkdir -p ~/tools
 git clone https://github.com/oyako-li/cursor-claude-reviewer.git \
-  ~/tools/cursor-claude-reviewer
+  ./cursor-claude-reviewer
 ```
 
 ### 2. Set the target project
@@ -38,9 +37,9 @@ mkdir -p .cursor/commands scripts
 Copy the reviewer script and slash command:
 
 ```bash
-cp ~/tools/cursor-claude-reviewer/scripts/cursor-claude-review.js \
+cp ./cursor-claude-reviewer/scripts/cursor-claude-review.js \
   "$TARGET_PROJECT/scripts/"
-cp ~/tools/cursor-claude-reviewer/.cursor/commands/add-claude-reviewer.md \
+cp ./cursor-claude-reviewer/.cursor/commands/add-claude-reviewer.md \
   "$TARGET_PROJECT/.cursor/commands/"
 ```
 
@@ -50,7 +49,7 @@ If the target project does not already have `.cursor/hooks.json`, copy the
 provided file:
 
 ```bash
-cp ~/tools/cursor-claude-reviewer/.cursor/hooks.json \
+cp ./cursor-claude-reviewer/.cursor/hooks.json \
   "$TARGET_PROJECT/.cursor/hooks.json"
 ```
 
