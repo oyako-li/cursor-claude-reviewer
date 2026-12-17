@@ -9,7 +9,7 @@
 
 const { createHash } = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 
@@ -46,6 +46,10 @@ function stateFile(conversationId) {
   return join(homedir(), '.cache', 'cursor-claude-review', hash(root).slice(0, 16), `${hash(conversationId)}.json`);
 }
 
+function stateDirectory() {
+  return join(homedir(), '.cache', 'cursor-claude-review', hash(projectRoot()).slice(0, 16));
+}
+
 function readJson(file) {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
@@ -77,6 +81,13 @@ function conversationId(input) {
   return input.conversation_id || input.session_id || '';
 }
 
+function conversationDetails(id) {
+  return {
+    cursor_conversation_id: id || null,
+    cursor_conversation_id_hash: id ? hash(id) : null,
+  };
+}
+
 function isEnablePrompt(prompt) {
   return typeof prompt === 'string' && (prompt.includes(MARKER) || /(?:^|\n)\s*\/add-claude-reviewer(?:\s|$)/.test(prompt)) && !/\/add-claude-reviewer\s+--remove\b/.test(prompt);
 }
@@ -100,24 +111,44 @@ function promptContext(prompt) {
     .slice(-MAX_PROMPT_CONTEXT);
 }
 
+function findEnabledSessionOwner(sessionId, currentConversationId) {
+  if (!sessionId || !existsSync(stateDirectory())) return null;
+  for (const file of readdirSync(stateDirectory())) {
+    if (!file.endsWith('.json')) continue;
+    const state = readJson(join(stateDirectory(), file));
+    if (
+      state?.enabled === true &&
+      state.claude_session_id === sessionId &&
+      state.cursor_conversation_id_hash !== hash(currentConversationId)
+    ) return state;
+  }
+  return null;
+}
+
 function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') {
-  if (!id) return false;
+  if (!id) return { ok: false, reason: 'missing_cursor_conversation_id' };
   const file = stateFile(id);
   const previous = readJson(file) || {};
+  const claudeSessionId = requestedSessionId || previous.claude_session_id || '';
+  if (enabled) {
+    const owner = findEnabledSessionOwner(claudeSessionId, id);
+    if (owner) return { ok: false, reason: 'claude_session_already_bound', owner };
+  }
   writeJsonAtomic(file, {
     schema_version: 1,
     project_root: projectRoot(),
+    cursor_conversation_id: id,
     cursor_conversation_id_hash: hash(id),
     enabled,
     enabled_at: enabled ? previous.enabled_at || now() : previous.enabled_at || null,
     disabled_at: enabled ? null : now(),
     enabled_by: 'slash-command',
-    claude_session_id: enabled ? requestedSessionId || previous.claude_session_id || null : previous.claude_session_id || null,
+    claude_session_id: enabled ? claudeSessionId || null : previous.claude_session_id || null,
     last_cursor_prompt: enabled ? latestPrompt || previous.last_cursor_prompt || '' : previous.last_cursor_prompt || '',
     followup_count: enabled ? previous.followup_count || 0 : previous.followup_count || 0,
     no_progress_count: enabled ? previous.no_progress_count || 0 : previous.no_progress_count || 0,
   });
-  return true;
+  return { ok: true };
 }
 
 function activationFor(id) {
@@ -240,17 +271,30 @@ function handleControl(input) {
   const id = conversationId(input);
   const prompt = input.prompt || '';
   if (isRemovePrompt(prompt)) {
-    setActivation(id, false);
-    logEvent('disabled', { conversation_id_hash: hash(id), project_root: projectRoot() });
+    const result = setActivation(id, false);
+    logEvent('disabled', { ...conversationDetails(id), project_root: projectRoot(), ok: result.ok });
   } else if (isEnablePrompt(prompt)) {
-    setActivation(id, true, sessionIdFromPrompt(prompt), promptContext(prompt));
-    logEvent('enabled', { conversation_id_hash: hash(id), project_root: projectRoot(), has_session_id: Boolean(sessionIdFromPrompt(prompt)) });
+    const requestedSessionId = sessionIdFromPrompt(prompt);
+    const result = setActivation(id, true, requestedSessionId, promptContext(prompt));
+    if (result.ok) {
+      logEvent('enabled', { ...conversationDetails(id), project_root: projectRoot(), has_session_id: Boolean(requestedSessionId) });
+    } else {
+      logEvent('enable_rejected', {
+        ...conversationDetails(id),
+        reason: result.reason,
+        owner_cursor_conversation_id_hash: result.owner?.cursor_conversation_id_hash || null,
+        claude_session_id: requestedSessionId || null,
+        project_root: projectRoot(),
+      });
+      output({ agent_message: 'Claude Code review: 有効化できません。同じClaude Codeセッションが別のCursorセッションで使用中です。別のClaudeセッションIDを指定してください。' });
+      return;
+    }
   }
   else {
     const previous = readJson(stateFile(id));
     if (previous?.enabled === true && promptContext(prompt)) {
       setActivation(id, true, previous.claude_session_id || '', promptContext(prompt));
-      logEvent('prompt_captured', { conversation_id_hash: hash(id), project_root: projectRoot() });
+      logEvent('prompt_captured', { ...conversationDetails(id), project_root: projectRoot() });
     }
   }
   output({});
@@ -260,7 +304,7 @@ function handleStop(input) {
   const id = conversationId(input);
   const state = activationFor(id);
   if (!state || input.status !== 'completed') {
-    logEvent('stop_skipped', { reason: !state ? 'not_enabled' : 'status_not_completed', project_root: projectRoot() });
+    logEvent('stop_skipped', { ...conversationDetails(id), reason: !state ? 'not_enabled' : 'status_not_completed', project_root: projectRoot() });
     return output({});
   }
 
@@ -268,17 +312,17 @@ function handleStop(input) {
   const acquired = withReviewLock(id, () => {
     const diff = collectDiff();
     if (!diff) {
-      logEvent('stop_skipped', { reason: 'no_diff', project_root: projectRoot() });
+      logEvent('stop_skipped', { ...conversationDetails(id), reason: 'no_diff', project_root: projectRoot() });
       return;
     }
     const diffHash = hash(diff);
-    if ((input.generation_id && state.last_event_id === input.generation_id) || state.last_diff_hash === diffHash) return logEvent('stop_skipped', { reason: 'duplicate_diff_or_event', project_root: projectRoot() });
-    if ((input.loop_count || 0) >= MAX_FOLLOWUPS || (state.followup_count || 0) >= MAX_FOLLOWUPS) return logEvent('stop_skipped', { reason: 'followup_limit', project_root: projectRoot() });
-    if ((state.no_progress_count || 0) >= MAX_NO_PROGRESS) return logEvent('stop_skipped', { reason: 'no_progress_limit', project_root: projectRoot() });
+    if ((input.generation_id && state.last_event_id === input.generation_id) || state.last_diff_hash === diffHash) return logEvent('stop_skipped', { ...conversationDetails(id), reason: 'duplicate_diff_or_event', project_root: projectRoot() });
+    if ((input.loop_count || 0) >= MAX_FOLLOWUPS || (state.followup_count || 0) >= MAX_FOLLOWUPS) return logEvent('stop_skipped', { ...conversationDetails(id), reason: 'followup_limit', project_root: projectRoot() });
+    if ((state.no_progress_count || 0) >= MAX_NO_PROGRESS) return logEvent('stop_skipped', { ...conversationDetails(id), reason: 'no_progress_limit', project_root: projectRoot() });
 
     const response = invokeClaude(collectChangedFiles(), state.claude_session_id, state.last_cursor_prompt);
     if (response.error) {
-      logEvent('claude_failed', { error: response.error, claude_bin: response.claudeBin, project_root: projectRoot() });
+      logEvent('claude_failed', { ...conversationDetails(id), error: response.error, claude_bin: response.claudeBin, project_root: projectRoot() });
       return;
     }
     const review = parseReview(response);
@@ -292,7 +336,7 @@ function handleStop(input) {
     };
 
     const findings = (review.findings || []).filter((finding) => ['critical', 'high'].includes(finding.severity));
-    logEvent('review_completed', { verdict: review.verdict, findings: findings.length, claude_session_id: next.claude_session_id, project_root: projectRoot() });
+    logEvent('review_completed', { ...conversationDetails(id), verdict: review.verdict, findings: findings.length, claude_session_id: next.claude_session_id, project_root: projectRoot() });
     if (review.verdict !== 'needs_changes' || !findings.length) {
       writeJsonAtomic(stateFile(id), next);
       if (review.verdict === 'pass') {

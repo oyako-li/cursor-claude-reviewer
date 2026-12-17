@@ -85,6 +85,10 @@ node ./cursor-claude-reviewer/scripts/install-global.js
 `conversation_id` ごとに管理され、`~/.cache/cursor-claude-review/` に保存されます。
 状態が存在しない、または壊れている場合は、常に無効として扱います。
 
+Cursor の1つの会話に対して、Claude Code セッションは1つだけ紐付けられます。
+同じ Claude Code セッションを別の Cursor 会話で再利用しようとすると有効化を拒否します。
+これにより、別のCursor会話のレビュー結果が混ざることを防ぎます。
+
 hook の実行結果や Claude Code の起動エラーは、次のログで確認できます。
 
 ```bash
@@ -93,6 +97,9 @@ tail -n 50 ~/.cache/cursor-claude-review/review.log
 
 `hook_received` が `mode: "stop"` として記録されていれば stop hook は発火しています。
 `claude_failed` が記録されている場合は、その行の `error` と `claude_bin` を確認してください。
+各ログには `cursor_conversation_id` と `claude_session_id` が記録されるため、両者の対応を
+確認できます。`enable_rejected` がある場合は、同じ Claude Code セッションが別の Cursor
+会話で使用中です。
 
 レビュー結果で `critical` / `high` の対応可能な指摘がある場合だけ Cursor に
 修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
