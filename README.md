@@ -1,20 +1,19 @@
 # Cursor Claude Reviewer
 
-An opt-in Cursor integration that sends completed working-tree changes to
-Claude Code for read-only review. Each enabled Cursor conversation is mapped
-to one resumable Claude Code session.
+Cursor で生成した変更を Claude Code に読み取り専用でレビューさせる、
+オプトイン方式の連携ツールです。有効化した Cursor の会話ごとに、
+再利用可能な Claude Code セッションを1つ紐付けます。
 
-## Requirements
+## 必要なもの
 
-- Cursor with project hooks and custom slash commands enabled
-- Node.js 18 or newer
-- Claude Code installed, authenticated, and available as `claude` on `PATH`
+- プロジェクトフックとカスタム slash command が使える Cursor
+- Node.js 18 以上
+- インストール・認証済みで、`PATH` 上から `claude` を実行できる Claude Code
 
-## Install
+## インストール
 
-Run the following from the root of the project you want Cursor to review.
-It installs the integration for your user account, so no path editing is
-required:
+Cursor でレビューしたいプロジェクトのルートで、以下をそのまま実行します。
+ユーザー共通の `~/.cursor` に設定されるため、パスを書き換える必要はありません。
 
 ```bash
 git clone https://github.com/oyako-li/cursor-claude-reviewer.git
@@ -22,13 +21,13 @@ cd ./cursor-claude-reviewer
 node scripts/install-global.js
 ```
 
-The installer writes the slash command to `~/.cursor/commands/` and merges the
-review hooks into `~/.cursor/hooks.json` without overwriting unrelated hooks.
-The hook uses an absolute path to the cloned script, so it works in every
-project. Restart or reload Cursor after installation.
+インストーラーは slash command を `~/.cursor/commands/` に配置し、既存の設定を
+上書きせずにレビュー用 hook を `~/.cursor/hooks.json` へ追加します。hook は
+clone したスクリプトを絶対パスで参照するため、どのプロジェクトでも利用できます。
+インストール後、Cursor を再起動するかウィンドウを再読み込みしてください。
 
-If you prefer project-local configuration, copy the files from this repository
-into the project's `.cursor/` directory and keep the relative commands below:
+プロジェクト単位で設定したい場合は、このリポジトリのファイルを対象プロジェクトの
+`.cursor/` にコピーし、hook を次のように設定します。
 
 ```json
 {
@@ -44,41 +43,40 @@ into the project's `.cursor/` directory and keep the relative commands below:
 }
 ```
 
-Restart or reload Cursor after changing hook configuration.
+既存の `.cursor/hooks.json` がある場合は、ファイル全体を上書きせず、既存の
+`hooks` オブジェクトへ上記の2項目を追加してください。
 
-## Use
+## 使い方
 
-In the Cursor conversation you want reviewed:
+レビューしたい Cursor の会話で、次を実行します。
 
 ```text
 /add-claude-reviewer
 ```
 
-Disable it for that conversation:
+その会話でレビューを無効にする場合は、次を実行します。
 
 ```text
 /add-claude-reviewer --remove
 ```
 
-Reviewer activation is disabled by default. State is keyed by project root and
-Cursor `conversation_id` and stored under `~/.cache/cursor-claude-review/`.
-Missing or invalid state is always treated as disabled.
+レビュー機能はデフォルトで無効です。状態はプロジェクトルートと Cursor の
+`conversation_id` ごとに管理され、`~/.cache/cursor-claude-review/` に保存されます。
+状態が存在しない、または壊れている場合は、常に無効として扱います。
 
-The reviewer only returns a follow-up for actionable `critical` / `high`
-findings. It stops when the diff is unchanged, the same finding repeats, or
-three follow-ups have been issued. Claude Code is run with `Read` as the only
-allowed tool.
+レビュー結果で `critical` / `high` の対応可能な指摘がある場合だけ Cursor に
+修正依頼を返します。差分が変わらない場合、同じ指摘が繰り返された場合、または
+3回の差し戻しが完了した場合は停止します。Claude Code に許可するツールは
+`Read` のみです。
 
-## Test
+## テスト
 
 ```bash
 npm test
 ```
 
-## Security notes
+## セキュリティに関する注意
 
-- Do not enable `Bash`, `Edit`, or `Write` for the reviewer unless you have
-  separately reviewed the trust model.
-- Review input excludes common environment files and key material.
-- The stop hook fails open and returns `{}` on malformed input or Claude Code
-  failures so it does not block Cursor.
+- レビューの信頼モデルを確認しない限り、`Bash`、`Edit`、`Write` は許可しないでください。
+- レビュー入力から、一般的な環境変数ファイルや秘密鍵を除外します。
+- 不正な入力や Claude Code の失敗時は `{}` を返して安全に終了し、Cursor の処理を妨げません。
