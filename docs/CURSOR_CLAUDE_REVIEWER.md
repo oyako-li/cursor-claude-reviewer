@@ -34,7 +34,8 @@ Missing or invalid state is always treated as disabled. State is stored under
 - Claude's full natural-language response is returned to Cursor as one
   `followup_message`, as if it had been pasted back into Cursor.
 - A duplicate Cursor output is not sent twice, and the automatic exchange stops
-  after twenty follow-ups to prevent an infinite loop.
+  after twenty follow-ups in the same automatic exchange chain to prevent an
+  infinite loop. A new user prompt resets that counter.
 - Each relay also emits a visible `Claude Code Reviewer: 実行済み (N/20)` status
   message in Cursor.
 - `--remove` leaves a disabled tombstone so queued or duplicate events cannot

@@ -17,6 +17,7 @@ const MAX_NO_PROGRESS = 2;
 const MAX_PROMPT_CONTEXT = 20_000;
 const REVIEW_TIMEOUT_MS = Number(process.env.CCAM_REVIEW_TIMEOUT_MS || 60_000);
 const MARKER = '__CCAM_CLAUDE_REVIEWER__';
+const RELAY_STATUS_PREFIX = 'Claude Code Reviewer: 実行済み (';
 let runtimeProjectRoot = '';
 
 function hash(value) {
@@ -95,6 +96,10 @@ function isRemovePrompt(prompt) {
   return typeof prompt === 'string' && (prompt.includes(MARKER) || /(?:^|\n)\s*\/add-claude-reviewer(?:\s|$)/.test(prompt)) && /\/add-claude-reviewer\s+--remove\b/.test(prompt);
 }
 
+function isReviewerFollowupPrompt(prompt) {
+  return typeof prompt === 'string' && prompt.includes(RELAY_STATUS_PREFIX);
+}
+
 function sessionIdFromPrompt(prompt) {
   if (typeof prompt !== 'string') return '';
   const match = prompt.match(/\/add-claude-reviewer\s+--session\s+([A-Za-z0-9_-]+)/);
@@ -124,11 +129,12 @@ function findEnabledSessionOwner(sessionId, currentConversationId) {
   return null;
 }
 
-function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') {
+function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '', resetProgress = false) {
   if (!id) return { ok: false, reason: 'missing_cursor_conversation_id' };
   const file = stateFile(id);
   const previous = readJson(file) || {};
   const claudeSessionId = requestedSessionId || previous.claude_session_id || '';
+  const preserveProgress = enabled && claudeSessionId === previous.claude_session_id && !resetProgress;
   if (enabled) {
     const owner = findEnabledSessionOwner(claudeSessionId, id);
     if (owner) return { ok: false, reason: 'claude_session_already_bound', owner };
@@ -144,11 +150,11 @@ function setActivation(id, enabled, requestedSessionId = '', latestPrompt = '') 
     enabled_by: 'slash-command',
     claude_session_id: enabled ? claudeSessionId || null : previous.claude_session_id || null,
     last_cursor_prompt: enabled ? latestPrompt || previous.last_cursor_prompt || '' : previous.last_cursor_prompt || '',
-    followup_count: enabled && claudeSessionId === previous.claude_session_id ? previous.followup_count || 0 : 0,
-    no_progress_count: enabled && claudeSessionId === previous.claude_session_id ? previous.no_progress_count || 0 : 0,
-    last_event_id: enabled && claudeSessionId === previous.claude_session_id ? previous.last_event_id || null : null,
-    last_cursor_output_hash: enabled && claudeSessionId === previous.claude_session_id ? previous.last_cursor_output_hash || null : null,
-    last_review_at: enabled && claudeSessionId === previous.claude_session_id ? previous.last_review_at || null : null,
+    followup_count: preserveProgress ? previous.followup_count || 0 : 0,
+    no_progress_count: preserveProgress ? previous.no_progress_count || 0 : 0,
+    last_event_id: preserveProgress ? previous.last_event_id || null : null,
+    last_cursor_output_hash: preserveProgress ? previous.last_cursor_output_hash || null : null,
+    last_review_at: preserveProgress ? previous.last_review_at || null : null,
   });
   return { ok: true };
 }
@@ -261,7 +267,7 @@ function handleControl(input) {
     logEvent('disabled', { ...conversationDetails(id), project_root: projectRoot(), ok: result.ok });
   } else if (isEnablePrompt(prompt)) {
     const requestedSessionId = sessionIdFromPrompt(prompt);
-    const result = setActivation(id, true, requestedSessionId, promptContext(prompt));
+    const result = setActivation(id, true, requestedSessionId, promptContext(prompt), true);
     if (result.ok) {
       logEvent('enabled', { ...conversationDetails(id), project_root: projectRoot(), has_session_id: Boolean(requestedSessionId) });
     } else {
@@ -281,7 +287,7 @@ function handleControl(input) {
   else {
     const previous = readJson(stateFile(id));
     if (previous?.enabled === true && promptContext(prompt)) {
-      setActivation(id, true, previous.claude_session_id || '', promptContext(prompt));
+      setActivation(id, true, previous.claude_session_id || '', promptContext(prompt), !isReviewerFollowupPrompt(prompt));
       logEvent('prompt_captured', { ...conversationDetails(id), project_root: projectRoot() });
     }
   }
