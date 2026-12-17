@@ -233,8 +233,8 @@ function invokeClaude(cursorOutput, previousSessionId) {
     'Bash(cargo test *)', 'Bash(make test *)',
     'Bash(.venv/bin/python -m pytest *)',
     'Bash(git show *)', 'Bash(git status *)', 'Bash(git diff *)',
-  ].join(',');
-  const args = ['-p', '--output-format', 'json', '--allowedTools', allowedTools, '--permission-prompts', 'none', '--max-turns', '5'];
+  ];
+  const args = ['-p', '--output-format', 'json', '--allowedTools', ...allowedTools, '--permission-prompts', 'none', '--max-turns', '5'];
   if (previousSessionId) args.push('--resume', previousSessionId);
   args.push(reviewPrompt());
   const claudeBin = process.env.CLAUDE_BIN || readJson(join(homedir(), '.cache', 'cursor-claude-review', 'config.json'))?.claude_bin || 'claude';
