@@ -220,7 +220,7 @@ function reviewPrompt() {
     '以下はCursorが直前に生成した返答を、そのまま手動で貼り付けたものです。',
     'この内容を受けて、いつものClaude Codeの会話として返答してください。',
     '対象ファイルを確認するときは Glob、Grep、Read を使ってください。',
-    '変更内容に関係するテストがある場合は、用意されているテストコマンドを実行してください。テスト以外のBash、ファイル編集、削除はしないでください。',
+    '変更内容に関係するテストがある場合は、用意されているテストコマンドを実行してください。Pythonプロジェクトでは .venv/bin/python -m pytest tests -q を優先してください。git show、git status、git diff で読み取り専用の確認も行ってください。テストと読み取り専用確認以外のBash、ファイル編集、削除はしないでください。',
     'Cursorに戻す返答だけを出力し、レビュー用のJSON、メタ説明、定型の前置きは付けないでください。',
   ].join(' ');
 }
@@ -231,6 +231,8 @@ function invokeClaude(cursorOutput, previousSessionId) {
     'Bash(npm test *)', 'Bash(npm run test *)', 'Bash(node --test *)',
     'Bash(pytest *)', 'Bash(python -m pytest *)', 'Bash(go test *)',
     'Bash(cargo test *)', 'Bash(make test *)',
+    'Bash(.venv/bin/python -m pytest *)',
+    'Bash(git show *)', 'Bash(git status *)', 'Bash(git diff *)',
   ].join(',');
   const args = ['-p', '--output-format', 'json', '--allowedTools', allowedTools, '--permission-prompts', 'none', '--max-turns', '5'];
   if (previousSessionId) args.push('--resume', previousSessionId);
