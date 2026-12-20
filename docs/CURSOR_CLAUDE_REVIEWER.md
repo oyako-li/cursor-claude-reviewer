@@ -26,7 +26,12 @@ Missing or invalid state is always treated as disabled. State is stored under
 - `beforeSubmitPrompt` records the opt-in command for the current conversation.
 - `stop` exits immediately with `{}` unless that conversation is enabled.
 - The latest assistant text is read from Cursor's local transcript for that
-  conversation. Git diff and changed-file lists are not sent.
+  conversation. Classic Cursor stores JSONL under
+  `~/.cursor/projects/<slug>/agent-transcripts/<id>/`. Host-native (Grok Build)
+  sessions store turns in
+  `~/.grok/agent-host-daemon/sessions/<id>/session.sqlite`; the hook reads the
+  newest assistant blob that already has visible text. Git diff and changed-file
+  lists are not sent.
 - That text is sent to the bound Claude Code session with `--resume`, as if it
   had been pasted into the Claude conversation.
 - Claude may inspect files with `Read`, `Glob`, and `Grep`, and may run common

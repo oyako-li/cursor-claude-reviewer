@@ -7,6 +7,6 @@
     "test": "node --test scripts/cursor-claude-review.test.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.5"
   }
 }

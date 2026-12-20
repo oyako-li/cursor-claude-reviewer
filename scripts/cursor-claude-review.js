@@ -9,8 +9,12 @@
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } = require('node:fs');
-const { homedir } = require('node:os');
+const os = require('node:os');
 const { dirname, join, resolve } = require('node:path');
+
+function homedir() {
+  return process.env.CCAM_REVIEW_HOME || os.homedir();
+}
 
 const MAX_FOLLOWUPS = 20;
 const MAX_NO_PROGRESS = 2;
@@ -187,16 +191,45 @@ function withReviewLock(id, callback) {
   return true;
 }
 
+function projectSlug() {
+  return projectRoot().replace(/^\//, '').replaceAll('/', '-');
+}
+
 function cursorProjectDirectory() {
-  return join(homedir(), '.cursor', 'projects', projectRoot().replace(/^\//, '').replaceAll('/', '-'));
+  return join(homedir(), '.cursor', 'projects', projectSlug());
 }
 
 function cursorTranscriptPath(id) {
   return join(cursorProjectDirectory(), 'agent-transcripts', id, `${id}.jsonl`);
 }
 
-function latestCursorOutput(id) {
-  const file = cursorTranscriptPath(id);
+/** Host-native (Grok Build) sessions store turns in SQLite, not agent-transcripts JSONL. */
+function hostSessionSqlitePath(id) {
+  return join(homedir(), '.grok', 'agent-host-daemon', 'sessions', id, 'session.sqlite');
+}
+
+function grokTranscriptPath(id) {
+  return join(homedir(), '.grok', 'agent-host-daemon', 'projects', projectSlug(), 'agent-transcripts', id, `${id}.jsonl`);
+}
+
+function textFromAssistantMessage(message) {
+  if (!message || message.role !== 'assistant') return '';
+  // Classic Cursor JSONL: { role, message: { content: [...] } }
+  // Host-native blobs: { role, content: [...] }
+  const content = Array.isArray(message.message?.content)
+    ? message.message.content
+    : Array.isArray(message.content)
+      ? message.content
+      : null;
+  if (!content) return '';
+  return content
+    .filter((part) => part && part.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text)
+    .join('\n')
+    .trim();
+}
+
+function latestCursorOutputFromJsonl(file) {
   if (!existsSync(file)) return '';
   let lines;
   try {
@@ -206,19 +239,61 @@ function latestCursorOutput(id) {
   }
   for (const line of lines) {
     try {
-      const message = JSON.parse(line);
-      if (message.role !== 'assistant' || !Array.isArray(message.message?.content)) continue;
-      const text = message.message.content
-        .filter((part) => part.type === 'text' && typeof part.text === 'string')
-        .map((part) => part.text)
-        .join('\n')
-        .trim();
+      const text = textFromAssistantMessage(JSON.parse(line));
       if (text) return text.slice(-MAX_PROMPT_CONTEXT);
     } catch {
       // Ignore incomplete transcript lines written while Cursor is finishing.
     }
   }
   return '';
+}
+
+function openHostSessionDb(file) {
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    return new DatabaseSync(file, { readOnly: true });
+  } catch (error) {
+    logEvent('host_session_sqlite_unavailable', { error: error.message, file });
+    return null;
+  }
+}
+
+function latestCursorOutputFromHostSession(id) {
+  const file = hostSessionSqlitePath(id);
+  if (!existsSync(file)) return '';
+  const db = openHostSessionDb(file);
+  if (!db) return '';
+  try {
+    // Prefer the newest row that already has visible assistant text. Mid-turn
+    // tool-only assistant blobs are skipped because they have no text parts.
+    const rows = db.prepare(
+      "SELECT rowid, value FROM cursorDiskKV WHERE CAST(value AS TEXT) LIKE '{\"role\":\"assistant\"%' ORDER BY rowid DESC",
+    ).all();
+    for (const row of rows) {
+      try {
+        const raw = typeof row.value === 'string' ? row.value : Buffer.from(row.value).toString('utf8');
+        const text = textFromAssistantMessage(JSON.parse(raw));
+        if (text) return text.slice(-MAX_PROMPT_CONTEXT);
+      } catch {
+        // Skip malformed or binary blobs.
+      }
+    }
+    return '';
+  } catch (error) {
+    logEvent('host_session_read_failed', { ...conversationDetails(id), error: error.message, file });
+    return '';
+  } finally {
+    try { db.close(); } catch { /* ignore */ }
+  }
+}
+
+function latestCursorOutput(id) {
+  if (!id) return '';
+  return (
+    latestCursorOutputFromJsonl(cursorTranscriptPath(id))
+    || latestCursorOutputFromJsonl(grokTranscriptPath(id))
+    || latestCursorOutputFromHostSession(id)
+  );
 }
 
 function reviewPrompt() {
@@ -352,7 +427,17 @@ function handleStop(input) {
   output(acquired ? responsePayload : {});
 }
 
-module.exports = { isEnablePrompt, isRemovePrompt, latestCursorOutput, promptContext, sessionIdFromPrompt };
+module.exports = {
+  isEnablePrompt,
+  isRemovePrompt,
+  latestCursorOutput,
+  latestCursorOutputFromHostSession,
+  latestCursorOutputFromJsonl,
+  promptContext,
+  sessionIdFromPrompt,
+  textFromAssistantMessage,
+  hostSessionSqlitePath,
+};
 
 if (require.main === module) {
   try {
