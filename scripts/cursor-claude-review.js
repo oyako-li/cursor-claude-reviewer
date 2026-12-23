@@ -19,7 +19,8 @@ function homedir() {
 const MAX_FOLLOWUPS = 20;
 const MAX_NO_PROGRESS = 2;
 const MAX_PROMPT_CONTEXT = 20_000;
-const REVIEW_TIMEOUT_MS = Number(process.env.CCAM_REVIEW_TIMEOUT_MS || 60_000);
+const DEFAULT_REVIEW_TIMEOUT_MS = 180_000;
+const REVIEW_TIMEOUT_MS = Number(process.env.CCAM_REVIEW_TIMEOUT_MS || DEFAULT_REVIEW_TIMEOUT_MS);
 const MARKER = '__CCAM_CLAUDE_REVIEWER__';
 const RELAY_STATUS_PREFIX = 'Claude Code Reviewer: 実行済み (';
 let runtimeProjectRoot = '';
@@ -296,26 +297,68 @@ function latestCursorOutput(id) {
   );
 }
 
-function reviewPrompt() {
+function reviewAllowedTools() {
   return [
-    '以下はCursorが直前に生成した返答を、そのまま手動で貼り付けたものです。',
-    'この内容を受けて、いつものClaude Codeの会話として返答してください。',
-    '対象ファイルを確認するときは Glob、Grep、Read を使ってください。',
-    '変更内容に関係するテストがある場合は、用意されているテストコマンドを実行してください。Pythonプロジェクトでは .venv/bin/python -m pytest tests -q を優先してください。git show、git status、git diff で読み取り専用の確認も行ってください。テストと読み取り専用確認以外のBash、ファイル編集、削除はしないでください。',
-    'Cursorに戻す返答だけを出力し、レビュー用のJSON、メタ説明、定型の前置きは付けないでください。',
-  ].join(' ');
-}
-
-function invokeClaude(cursorOutput, previousSessionId) {
-  const allowedTools = [
     'Read', 'Glob', 'Grep',
     'Bash(npm test *)', 'Bash(npm run test *)', 'Bash(node --test *)',
     'Bash(pytest *)', 'Bash(python -m pytest *)', 'Bash(go test *)',
     'Bash(cargo test *)', 'Bash(make test *)',
     'Bash(.venv/bin/python -m pytest *)',
-    'Bash(git show *)', 'Bash(git status *)', 'Bash(git diff *)',
+    'Bash(git show *)', 'Bash(git status *)', 'Bash(git diff *)', 'Bash(git log *)',
   ];
-  const args = ['-p', '--output-format', 'json', '--allowedTools', ...allowedTools, '--permission-prompts', 'none', '--max-turns', '5'];
+}
+
+function reviewPrompt() {
+  return [
+    '以下はCursorが直前に生成した返答を、そのまま手動で貼り付けたものです。',
+    'この内容を受けて、いつものClaude Codeの会話として返答してください。',
+    '対象ファイルを確認するときは Glob、Grep、Read を使ってください。',
+    '変更内容に関係するテストがある場合は、用意されているテストコマンドを実行してください。Pythonプロジェクトでは .venv/bin/python -m pytest tests -q を優先してください。',
+    '読み取り専用の確認は git status、git diff、git show、git log を、1回に1コマンドだけ実行してください。パイプ、&&、cd、head は付けないでください。',
+    'テストと読み取り専用確認以外のBash、ファイル編集、削除はしないでください。',
+    'Cursorに戻す返答だけを出力し、レビュー用のJSON、メタ説明、定型の前置きは付けないでください。',
+  ].join(' ');
+}
+
+function interpretClaudeSpawn(spawnResult) {
+  const stdout = String(spawnResult?.stdout || '');
+  const stderr = String(spawnResult?.stderr || '').trim().slice(-4_000);
+  const stdoutTail = stdout.trim().slice(-4_000);
+  const failed = Boolean(spawnResult?.error) || spawnResult?.status !== 0;
+  let parsed = null;
+  if (stdout.trim()) {
+    try {
+      parsed = JSON.parse(stdout);
+    } catch {
+      parsed = null;
+    }
+  }
+  const resultText = parsed && typeof parsed.result === 'string' ? parsed.result : '';
+  if (resultText) {
+    return {
+      result: resultText,
+      session_id: parsed.session_id,
+      error: failed ? (spawnResult.error?.message || `exit ${spawnResult.status}`) : '',
+      stderr,
+      stdout: failed ? stdoutTail : '',
+    };
+  }
+  if (failed) {
+    return {
+      result: '',
+      error: spawnResult.error?.message || `exit ${spawnResult.status}`,
+      stderr,
+      stdout: stdoutTail,
+    };
+  }
+  if (!parsed) {
+    return { result: '', error: 'Claude Code returned invalid JSON.', stderr, stdout: stdoutTail };
+  }
+  return { result: '', session_id: parsed.session_id, error: '', stderr, stdout: '' };
+}
+
+function invokeClaude(cursorOutput, previousSessionId) {
+  const args = ['-p', '--output-format', 'json', '--allowedTools', ...reviewAllowedTools(), '--permission-prompts', 'none', '--max-turns', '5'];
   if (previousSessionId) args.push('--resume', previousSessionId);
   args.push(reviewPrompt());
   const claudeBin = process.env.CLAUDE_BIN || readJson(join(homedir(), '.cache', 'cursor-claude-review', 'config.json'))?.claude_bin || 'claude';
@@ -326,19 +369,7 @@ function invokeClaude(cursorOutput, previousSessionId) {
     timeout: REVIEW_TIMEOUT_MS,
     maxBuffer: 10 * 1024 * 1024,
   });
-  if (result.error || result.status !== 0) {
-    return {
-      result: '',
-      error: result.error?.message || `exit ${result.status}`,
-      stderr: String(result.stderr || '').trim().slice(-4_000),
-      claudeBin,
-    };
-  }
-  try {
-    return JSON.parse(result.stdout);
-  } catch {
-    return { result: '', error: 'Claude Code returned invalid JSON.', claudeBin };
-  }
+  return { ...interpretClaudeSpawn(result), claudeBin };
 }
 
 function handleControl(input) {
@@ -402,11 +433,15 @@ function handleStop(input) {
         ...conversationDetails(id),
         error: response.error,
         stderr: response.stderr || null,
+        stdout: response.stdout || null,
+        relayed: Boolean(response.result),
         claude_bin: response.claudeBin,
         project_root: projectRoot(),
       });
-      responsePayload = { agent_message: `Claude Code Reviewer: 起動失敗 (${response.error})` };
-      return;
+      if (!response.result) {
+        responsePayload = { agent_message: `Claude Code Reviewer: 起動失敗 (${response.error})` };
+        return;
+      }
     }
     const next = {
       ...state,
@@ -428,12 +463,16 @@ function handleStop(input) {
 }
 
 module.exports = {
+  DEFAULT_REVIEW_TIMEOUT_MS,
+  interpretClaudeSpawn,
   isEnablePrompt,
   isRemovePrompt,
   latestCursorOutput,
   latestCursorOutputFromHostSession,
   latestCursorOutputFromJsonl,
   promptContext,
+  reviewAllowedTools,
+  reviewPrompt,
   sessionIdFromPrompt,
   textFromAssistantMessage,
   hostSessionSqlitePath,

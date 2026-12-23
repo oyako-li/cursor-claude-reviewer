@@ -10,9 +10,13 @@ const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
+  DEFAULT_REVIEW_TIMEOUT_MS,
+  interpretClaudeSpawn,
   isEnablePrompt,
   isRemovePrompt,
   promptContext,
+  reviewAllowedTools,
+  reviewPrompt,
   sessionIdFromPrompt,
   textFromAssistantMessage,
   latestCursorOutputFromJsonl,
@@ -112,4 +116,40 @@ test('reads the newest visible assistant text from a host-native session sqlite'
 
 test('does not require a structured review verdict', () => {
   assert.equal(typeof require('./cursor-claude-review.js').latestCursorOutput, 'function');
+});
+
+test('asks for one git command at a time and allows git log', () => {
+  const prompt = reviewPrompt();
+  assert.match(prompt, /1回に1コマンド/);
+  assert.match(prompt, /パイプ、&&、cd、head は付けない/);
+  assert.ok(reviewAllowedTools().includes('Bash(git log *)'));
+  assert.equal(DEFAULT_REVIEW_TIMEOUT_MS, 180_000);
+});
+
+test('keeps a review body when Claude exits non-zero', () => {
+  const stdout = JSON.stringify({ result: 'レビュー本文', session_id: 'sess-1' });
+  const kept = interpretClaudeSpawn({ status: 1, stdout, stderr: 'denied' });
+  assert.equal(kept.result, 'レビュー本文');
+  assert.equal(kept.session_id, 'sess-1');
+  assert.equal(kept.error, 'exit 1');
+  assert.match(kept.stdout, /レビュー本文/);
+  assert.equal(kept.stderr, 'denied');
+});
+
+test('reports a non-zero exit with no body as a failed start', () => {
+  const failed = interpretClaudeSpawn({ status: 1, stdout: 'not-json', stderr: '' });
+  assert.equal(failed.result, '');
+  assert.equal(failed.error, 'exit 1');
+  assert.equal(failed.stdout, 'not-json');
+});
+
+test('accepts a zero exit with a review body', () => {
+  const ok = interpretClaudeSpawn({
+    status: 0,
+    stdout: JSON.stringify({ result: 'ok', session_id: 'sess-2' }),
+    stderr: '',
+  });
+  assert.equal(ok.result, 'ok');
+  assert.equal(ok.error, '');
+  assert.equal(ok.stdout, '');
 });
